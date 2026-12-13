@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<title>Prâslea cel voinic şi merele de aur — GPU renderer</title>
+<style>
+  body { margin: 0; background: #050505; color: #bbb; font: 13px/1.4 system-ui, sans-serif; }
+  #view { display: block; margin: 12px auto; max-width: 100%; background: #000; }
+  #bar { display: flex; gap: 10px; align-items: center; justify-content: center; padding: 4px 12px; }
+  #scrub { width: 60%; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="bar"><button id="play">Play</button><input id="scrub" type="range" min="0" value="0"><span id="info">loading…</span></div>
+<script type="module">
+// Query: ?w=960&ss=1&f=800    (width, supersampling 1-4, start frame). The print script drives window.film directly.
+import { Film } from './film.js';
+const q = new URLSearchParams(location.search);
+const film = new Film();
+window.film = film;
+const T0 = performance.now(), log = m => console.log(`[${((performance.now() - T0) / 1000).toFixed(1)} s] ${m}`);
+await film.load(); log('data loaded');
+const W = +(q.get('w') || 960), H = Math.round(W * 9 / 16) & ~1;
+film.setup(W, H, +(q.get('ss') || 1), document.getElementById('view')); log('shaders compiled');
+const scrub = document.getElementById('scrub'), info = document.getElementById('info');
+scrub.max = film.meta.frames - 1; scrub.value = +(q.get('f') || 0);
+let playing = false;
+const show = () => { const t0 = performance.now(); film.render(+scrub.value); info.textContent = `frame ${scrub.value} · ${(scrub.value / 24).toFixed(2)} s · ${(performance.now() - t0).toFixed(0)} ms`; };
+scrub.oninput = show;
+document.getElementById('play').onclick = () => { playing = !playing; const step = () => { if (!playing) return; scrub.value = (+scrub.value + 1) % film.meta.frames; show(); requestAnimationFrame(step); }; step(); };
+window.ready = true;
+if (!q.has('headless')) show();
+</script>
+</body>
+</html>
