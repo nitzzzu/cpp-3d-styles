@@ -1,4 +1,5 @@
-// The emperor's garden: ground, the golden-apple tree, the watch post, the thief and the distant palace.
+// The emperor's garden: the golden-apple tree, the watch post, the thief and the blood trail.
+// Geometry is generated and animated here; gpu/scene.frag draws it.
 #pragma once
 #include "hero.h"
 #include <vector>
@@ -38,7 +39,7 @@ struct Zmeu {
     head = chest + norm(V3(0, 1, 0) + lv * (lean * 1.4f - .6f * recoil)) * (3.5f * .17f) + V3(0, 0, .1f * recoil);
     sh = chest + V3(-.2f, -.1f, .62f);
     V3 tgt = toL(hand);
-    el = ik(sh, tgt, 1.45f, 1.35f, V3(.3f, -1, .6f));
+    el = ik(sh, tgt, 1.7f, 1.6f, V3(.3f, -1, .6f));
     wr = tgt;
     V3 d = norm(wr - el);
     V3 side = norm(cross(d, V3(0, 1, 0)));
@@ -50,9 +51,9 @@ struct Zmeu {
       float curl = .3f + 1.1f * grip;
       V3 dir = norm(d * std::cos(curl * .6f) + down * std::sin(curl * .6f) + side * (s * .25f));
       fingers[i][0] = b0;
-      fingers[i][1] = b0 + dir * .26f;
+      fingers[i][1] = b0 + dir * .34f;
       V3 dir2 = norm(dir * std::cos(curl) + down * std::sin(curl));
-      fingers[i][2] = fingers[i][1] + dir2 * .3f;
+      fingers[i][2] = fingers[i][1] + dir2 * .42f;
     }
     V3 hu = norm(head - chest);
     for (int s = 0; s < 2; s++) {
@@ -63,47 +64,6 @@ struct Zmeu {
       hornA[s][2] = b0 + V3(.42f, .42f, sg * .1f);
     }
     bc = (V3(0, 0, 0) + head + wr) / 3.f; br = max(len(head - bc), max(len(wr - bc), len(hip - bc))) + 1.4f;
-  }
-  float sdf(V3 pw, int &m) const {
-    m = M_ZMEU;
-    V3 p = toL(pw);
-    float db = len(p - bc) - br;
-    if (db > .8f) return db * S;
-    float d = sdEllipsoid(p - hip, V3(.6f, .7f, .55f));
-    d = smin(d, sdCone(p, hip, chest, .62f, .78f), .3f);
-    d = smin(d, sdCone(p, chest, head - norm(head - chest) * .25f, .55f, .24f), .2f);
-    V3 hq = p - head;
-    float hd = sdEllipsoid(hq, V3(.36f, .42f, .36f));
-    hd = smin(hd, sdEllipsoid(hq - V3(-.2f, -.18f, 0), V3(.3f, .24f, .3f)), .12f);
-    hd = smin(hd, sdCapsule(hq, V3(-.3f, .1f, -.22f), V3(-.3f, .1f, .22f), .08f), .08f);
-    d = smin(d, hd, .1f);
-    for (int s = 0; s < 2; s++) {
-      V3 k = hip + V3(-.2f, -.9f, s ? .35f : -.35f);
-      d = smin(d, sdCone(p, hip + V3(0, -.2f, s ? .3f : -.3f), k, .35f, .25f), .1f);
-      d = min(d, sdCone(p, k, V3(0, .1f, s ? .4f : -.4f), .24f, .2f));
-    }
-    d = smin(d, sdCone(p, sh, el, .26f, .19f), .12f);
-    d = smin(d, sdCone(p, el, wr, .18f, .12f), .06f);
-    d = smin(d, sdEllipsoid(p - (wr + norm(wr - el) * .07f), V3(.13f, .13f, .13f)), .05f);
-    V3 sh2 = chest + V3(.1f, -.15f, -.65f);
-    d = smin(d, sdCone(p, sh2, sh2 + V3(-.3f, -1.3f, -.2f), .24f, .16f), .1f);
-    d = min(d, sdCone(p, sh2 + V3(-.3f, -1.3f, -.2f), sh2 + V3(-.55f, -2.4f, -.1f), .16f, .1f));
-    // knotted hide and a shaggy mane over the shoulders and back
-    float mane = smooth(hip.y + .9f, chest.y + .3f, p.y) * smooth(-.2f, .3f, p.x);
-    d -= .035f * vnoise(p * 7.f) + .02f * vnoise(p * 19.f) + mane * .16f * fbm(V3(p.x * 3, p.y * 9, p.z * 3), 3);
-    for (int i = 0; i < 4; i++) {
-      float f = min(sdCone(p, fingers[i][0], fingers[i][1], .065f, .05f), sdCone(p, fingers[i][1], fingers[i][2], .05f, .006f));
-      if (f < d) d = smin(d, f, .02f);
-    }
-    for (int s = 0; s < 2; s++) {
-      float hn = min(sdCone(p, hornA[s][0], hornA[s][1], .08f, .05f), sdCone(p, hornA[s][1], hornA[s][2], .05f, .006f));
-      d = min(d, hn);
-    }
-    for (int s = 0; s < 2; s++) {
-      float e = sdSphere(p - (head + V3(-.32f, .07f, s ? .13f : -.13f)), .045f);
-      if (e < d) { d = e; m = M_ZEYE; }
-    }
-    return d * S;
   }
 };
 
@@ -153,6 +113,7 @@ struct World {
   V3 heroBase{-5.2f, 0, .6f};
   V3 lampPos, stakeF, stakeB, stump, book;
   float topF = 1.1f, topB = 1.24f;
+  V3 pit{13.5f, 0, .4f}; float pitR = 1.7f;   // the abyss where the trail ends
 
   void build() {
     uint32_t seed = 11;
@@ -226,10 +187,10 @@ struct World {
     // trail of blood leading east from below the thief's hand
     seed = 777;
     V3 p{2.7f, 0, 1.55f};
-    for (int i = 0; i < 70; i++) {
+    for (int i = 0; i < 90 && p.x < pit.x - pitR - .15f; i++) {
       float r = (.035f + .03f * R()) * (i < 4 ? 1.8f : 1.f);
       drops.push_back({p + V3(R() * .3f - .15f, 0, R() * .3f - .15f), r});
-      p += V3(.5f + .25f * R(), 0, (R() - .5f) * .3f - .04f);
+      p += V3(.45f + .25f * R(), 0, (R() - .5f) * .3f + (pit.z - p.z) * .08f);
     }
   }
 
@@ -259,122 +220,4 @@ struct World {
     return off;
   }
 
-  float treeSdf(V3 p, int &m) const {
-    float db = len(p - treeC) - treeR;
-    if (db > 1.2f) { m = M_LEAF; return db; }
-    V3 q = p - sway(p);
-    m = M_BARK;
-    // root flare is always present
-    float d = max(len(V3(q.x, 0, q.z)) - .45f + q.y * 1.2f, -q.y - .05f);
-    int cell = cellOf(q);
-    if (cell < 0) { m = M_LEAF; return min(d, max(db, .3f)); }
-    for (int bi : cellB[cell]) { auto &b = branches[bi]; d = smin(d, sdCone(q, b.a, b.b, b.ra, b.rb), .04f); }
-    if (d < .05f) d += .008f * (vnoise(V3(q.x * 30, q.y * 6, q.z * 30)) - .5f);
-    float dl = 1e9;
-    for (int ci : cellC[cell]) { auto &c = clusters[ci]; dl = smin(dl, len(q - c.c) - c.r, .12f); }
-    if (dl < .3f) dl += .14f * (fbm(q * 5.f, 3) - .45f) + .045f * (vnoise(q * 18.f) - .5f);
-    if (dl < d) { d = dl; m = M_LEAF; }
-    for (int i : cellA[cell]) {
-      if (i == grabbed || i == fallenIdx) continue;
-      auto &a = apples[i];
-      V3 qa = q - a.c;
-      float s = sdSphere(V3(qa.x, qa.y * 1.08f, qa.z), a.r);
-      if (s - .05f > d) continue;
-      s = smax(s, -sdSphere(qa - V3(0, a.r * 1.08f, 0), a.r * .32f), .02f);
-      if (s < d) { d = s; m = M_GOLD; }
-      float st = sdCapsule(q, a.c + V3(0, a.r * .7f, 0), a.stem, .006f);
-      if (st < d) { d = st; m = M_BARK; }
-    }
-    if (d > MARGIN) d = MARGIN;   // anything not listed in this cell is at least MARGIN away
-    return d;
-  }
-
-  float sdf(V3 p, int &m) const {
-    // ground
-    float d = p.y - groundH(p.x, p.z); m = M_GROUND;
-    int mm;
-    float dt = treeSdf(p, mm); if (dt < d) { d = dt; m = mm; }
-    if (watchPost) {
-      // stump
-      V3 sp = p - stump;
-      float s = sdCylY(sp - V3(0, .2f, 0), .2f, .22f) - .01f;
-      s += .006f * vnoise(V3(sp.x * 40, sp.y * 4, sp.z * 40));
-      if (s < d) { d = s; m = M_STUMP; }
-      // two stakes driven into the ground in front of and behind the head
-      float st = min(sdCylY(p - (stakeF + V3(0, topF * .5f, 0)), .028f, topF * .5f), sdCylY(p - (stakeB + V3(0, topB * .5f, 0)), .028f, topB * .5f)) - .004f;
-      if (st < d) { d = st; m = M_STAKE; }
-      // clay oil lamp (opaiţ) and flame
-      V3 lp = p - lampPos;
-      float l = sdEllipsoid(lp - V3(0, .04f, 0), V3(.07f, .045f, .07f));
-      l = smax(l, -sdEllipsoid(lp - V3(0, .08f, 0), V3(.055f, .035f, .055f)), .01f);
-      l = smin(l, sdCapsule(lp, V3(.05f, .06f, 0), V3(.1f, .075f, 0), .018f), .02f);
-      if (l < d) { d = l; m = M_BRASS; }
-      if (lampLevel > .02f) {
-        float fl = sdEllipsoid(lp - V3(.1f, .1f + .01f * std::sin(t * 9), 0), V3(.012f, .028f * lampLevel, .012f));
-        if (fl < d) { d = fl; m = M_FLAME; }
-      }
-      // open book face down on the grass
-      V3 bp = rotY(p - book, .5f);
-      float bk = min(sdBox(rotZ(bp - V3(.07f, .02f, 0), -.25f), V3(.075f, .006f, .1f), .003f),
-                     sdBox(rotZ(bp + V3(.07f, -.02f, 0), .25f), V3(.075f, .006f, .1f), .003f));
-      if (bk < d) { d = bk; m = M_PAPER; }
-    }
-    if (heroOn) { float h = hero.sdf(p, mm); if (h < d) { d = h; m = mm; } }
-    if (zm.on) { float z = zm.sdf(p, mm); if (z < d) { d = z; m = mm; } }
-    for (auto &a : arrows) if (a.on) {
-      float ad = len(p - (a.tail + a.head) * .5f) - .5f;
-      if (ad > d) continue;
-      float s = sdCapsule(p, a.tail, a.head, .0045f);
-      if (s < d) { d = s; m = M_ARROW; }
-      V3 dd = norm(a.head - a.tail);
-      V3 n1 = norm(cross(dd, V3(0, 1, 0)));
-      V3 aa = a.tail + dd * .03f, bb = a.tail + dd * .14f;
-      float fl = min(sdCapsule(p, aa + n1 * .013f, bb + n1 * .006f, .004f), sdCapsule(p, aa - n1 * .013f, bb - n1 * .006f, .004f));
-      fl = min(fl, sdCapsule(p, aa + V3(0, .013f, 0), bb + V3(0, .006f, 0), .004f));
-      if (fl < d) { d = fl; m = M_FLETCH; }
-    }
-    if (appleFalling) {
-      float s = sdSphere(p - fallingApple, .065f);
-      if (s < d) { d = s; m = M_GOLD; }
-    }
-    if (blood > 0 && p.y < .3f) {
-      int n = int(blood * drops.size());
-      for (int i = 0; i < n; i++) {
-        auto &b = drops[i];
-        V3 q = p - b.c - V3(0, groundH(b.c.x, b.c.z), 0);
-        if (std::fabs(q.x) > .2f || std::fabs(q.z) > .2f) continue;
-        float s = sdEllipsoid(q, V3(b.r, b.r * .25f, b.r * .8f));
-        if (s < d) { d = s; m = M_BLOOD; }
-      }
-    }
-    // distant palace on a rise to the north-west
-    {
-      V3 q = (p - V3(-52, 0, 44)) ;
-      float pd = len(q) - 14;
-      if (pd < d) {
-        float pal = sdBox(q - V3(0, 3, 0), V3(7, 3, 2.5f));
-        pal = min(pal, sdBox(q - V3(0, 7, 0), V3(3, 1.5f, 1.8f)));
-        for (int i = -1; i <= 1; i += 2) {
-          pal = min(pal, sdCylY(q - V3(i * 8.f, 5, 0), 1.6f, 5));
-          float cone = max(len(V3(q.x - i * 8.f, 0, q.z)) - (1.9f - (q.y - 10) * .55f), max(10 - q.y, q.y - 13.5f));
-          pal = min(pal, cone);
-        }
-        float dome = max(sdSphere(q - V3(0, 8.4f, 0), 2.2f), 8.4f - q.y);
-        pal = min(pal, dome);
-        pal = min(pal, sdBox(q - V3(0, 11.2f, 0), V3(.05f, .8f, .05f)));
-        if (pal < d) { d = pal; m = M_PALACE; }
-      }
-    }
-    // poplars and a hedge line far around the garden
-    {
-      static const float P[][2] = {{-14, -10}, {-11, -13}, {9, -14}, {13, -9}, {-16, 6}, {-12, 14}, {15, 12}, {18, 4}, {-4, -17}, {4, 18}};
-      for (auto &pp : P) {
-        V3 q = p - V3(pp[0], 0, pp[1]);
-        if (std::fabs(q.x) > 3 || std::fabs(q.z) > 3) { float c = len(V3(q.x, 0, q.z)) - 2.5f; if (c > d) continue; }
-        float tr = sdEllipsoid(q - V3(0, 5.5f, 0), V3(1.3f, 5.5f, 1.3f)) + .12f * vnoise(q * 2.5f);
-        if (tr < d) { d = tr; m = M_LEAF; }
-      }
-    }
-    return d;
-  }
 };

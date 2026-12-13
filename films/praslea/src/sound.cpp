@@ -1,16 +1,18 @@
-// Prâslea cel voinic şi merele de aur — the soundtrack, synthesised from nothing.
-// Night: crickets, wind, the lamp, a caval-like flute over a drone. The watch: breathing and two wooden knocks.
-// The thief: rustle, creak, growl; the bow, three arrows, a groan; then dead silence until the birds.
-// Usage: sound out.wav     (48 kHz stereo, 97 s; cue times follow src/shots.h)
+// Prâslea cel voinic şi merele de aur — the soundtrack, synthesised from nothing (horror cut).
+// Night: crickets, a low beating drone, the lamp. The watch: breath, two knocks, something whispering nearer.
+// The crickets stop. The lamp dies. A heart. Eyes open in the tree: a stinger. The bow, three arrows, a scream.
+// Dead silence; crows at a grey dawn; something breathing at the bottom of the abyss.
+// Usage: sound out.wav     (48 kHz stereo, 104 s; cue times follow src/shots.h)
 #include <cmath>
 #include <cstdio>
 #include <cstdint>
 #include <vector>
 #include <algorithm>
+constexpr double LAMP_OUT_T = 49.6;
 using namespace std;
 
 constexpr int SR = 48000;
-constexpr double DUR = 97.0;
+constexpr double DUR = 104.0;
 constexpr double PI = 3.14159265358979;
 const int N = int(SR * DUR);
 vector<float> Lb(N), Rb(N), Lv(N), Rv(N); // dry bus and reverb send
@@ -61,14 +63,6 @@ void wind(double t0, double t1, double (*level)(double)) {
     float leaves = b.run(noise()) * float(.035 * lv * gust * (.5 + .5 * sin(t * 1.7) * sin(t * 2.9)));
     put(i, low, -.2f, .2f); put(i, leaves, .3f, .3f);
   }
-}
-double windLevel(double t) {
-  double a = .55;
-  if (t > 40) a = .55 + .5 * smooth(40, 47, t);
-  if (t > 56) a = 1.05 - .6 * smooth(56, 60, t);
-  if (t > 63.8 && t < 68.5) a = 0;              // dead silence
-  if (t >= 68.5) a = .35 * smooth(68.5, 75, t) + .1;
-  return a;
 }
 void lamp(double t0, double t1, double level) {
   // tiny crackles of the oil lamp
@@ -197,6 +191,91 @@ void bird(double t0, double base, float pan, int notes, uint32_t seed, double ga
   }
 }
 
+// ----------------------------------------------------------------------------- dread
+void heartbeat(double t0, double t1, double bpm0, double bpm1, double gain) {
+  double t = t0;
+  while (t < t1) {
+    double u = (t - t0) / (t1 - t0), bpm = bpm0 + (bpm1 - bpm0) * u;
+    double g = gain * (1 - smooth(t1 - 2, t1, t));
+    thump(t, 48, .9 * g, .07, 0); thump(t + .23, 42, .6 * g, .07, 0);
+    t += 60 / bpm;
+  }
+}
+void whisper(double t0, double t1, double gain, float pan) {
+  // breathy formant noise that seems to shape words without ever forming one
+  Biquad a, b; double fa = 700, fb = 1500;
+  for (int i = S(t0); i < S(t1) && i < N; i++) {
+    double t = i / double(SR);
+    if (i % 256 == 0) { fa = 500 + 400 * (.5 + .5 * sin(t * 5.1 + sin(t * 1.7) * 3)); fb = 1300 + 900 * (.5 + .5 * sin(t * 3.7 + 2)); a.bp(fa, 6); b.bp(fb, 7); }
+    double e = smooth(t0, t1, t) * smooth(0, .3, t1 - t);
+    double syl = pow(.5 + .5 * sin(t * 2 * PI * 3.3 + sin(t * 2.1) * 4), 2);
+    float n = noise();
+    put(i, (a.run(n) + b.run(n) * .7f) * float(e * syl * gain * .5), pan + .2f * float(sin(t * .9)), .6f);
+  }
+}
+void darkDrone(double t0, double t1, double m, double gain, double fade, double (*swell)(double)) {
+  // two low saws a semitone apart, beating, under a slowly opening filter
+  Biquad lp; double ph[4] = {0, 0, 0, 0};
+  double fr[4] = {440 * pow(2, (m - 69) / 12), 440 * pow(2, (m - 69) / 12) * 1.003, 440 * pow(2, (m + 1 - 69) / 12), 440 * pow(2, (m - 12 - 69) / 12)};
+  for (int i = S(t0); i < S(t1) && i < N; i++) {
+    double t = i / double(SR);
+    double sw = swell ? swell(t) : 1;
+    if (i % 128 == 0) lp.lp(140 + 500 * sw, .9);
+    double e = smooth(t0, t0 + fade, t) * (1 - smooth(t1 - fade, t1, t));
+    double s = 0;
+    for (int k = 0; k < 4; k++) { ph[k] += fr[k] / SR; s += (2 * (ph[k] - floor(ph[k])) - 1) * (k == 2 ? .6 : 1); }
+    put(i, lp.run(float(s)) * float(e * gain * (.4 + .6 * sw) * .05), 0, .5f);
+  }
+}
+void stinger(double t0) {
+  // the eyes: a screech of clustered high partials, a noise tear and a sub hit
+  double fs[] = {1870, 1990, 2230, 2950, 3320};
+  for (int k = 0; k < S(2.6); k++) {
+    double t = k / double(SR), s = 0;
+    for (int h = 0; h < 5; h++) s += sin(2 * PI * fs[h] * t * (1 - .04 * t) + 2 * sin(2 * PI * (7 + h) * t)) * exp(-t / (.5 + .15 * h));
+    s = s * .12 + noise() * exp(-t / .25) * .25;
+    put(S(t0) + k, float(s * smooth(0, .01, t)), (k & 1) ? .3f : -.3f, .7f);
+  }
+  thump(t0, 32, 1.4, .45, 0);
+  growl(t0 + .05, 1.6, 65, 40, .7, .5f);
+}
+void scream(double t0) {
+  growl(t0, 3.0, 160, 45, 1.3, .5f);
+  Biquad b; b.bp(2600, 3);
+  double ph = 0;
+  for (int k = 0; k < S(2.2); k++) {
+    double t = k / double(SR), f = 900 * pow(.45, t / 2.2) * (1 + .06 * sin(2 * PI * 13 * t));
+    ph += f / SR;
+    double src = 2 * (ph - floor(ph)) - 1 + .4 * noise();
+    double e = smooth(0, .05, t) * exp(-t / .8);
+    put(S(t0) + k, b.run(float(src)) * float(e * .9), .5f, .7f);
+  }
+}
+void crow(double t0, float pan, double gain) {
+  for (int c = 0; c < 3; c++) {
+    Biquad a, b; a.bp(1100, 4); b.bp(2300, 5);
+    double ph = 0, st = t0 + c * .42, d = .28;
+    for (int k = 0; k < S(d); k++) {
+      double t = k / double(SR), f = 520 * (1 - .25 * t / d);
+      ph += f / SR;
+      double src = 2 * (ph - floor(ph)) - 1 + .6 * noise();
+      double e = sin(PI * t / d);
+      put(S(st) + k, (a.run(float(src)) + b.run(float(src)) * .6f) * float(e * gain * .35), pan, .6f);
+    }
+  }
+}
+void pitBreath(double t0, double t1, double gain) {
+  // something vast breathing far below: slow swells of filtered noise over a sub tone
+  Biquad lp; lp.lp(260, .7);
+  for (int i = S(t0); i < S(t1) && i < N; i++) {
+    double t = i / double(SR), u = t - t0;
+    double br = pow(.5 + .5 * sin(2 * PI * u / 4.2 - PI / 2), 3);
+    double e = smooth(t0, t0 + 3, t) * (1 - smooth(t1 - .5, t1, t));
+    double sub = sin(2 * PI * 31 * t) * .5;
+    put(i, (lp.run(noise()) * 1.4f + float(sub)) * float(br * e * gain * .2), 0, .5f);
+  }
+}
+
 // ----------------------------------------------------------------------------- music
 inline double mtof(double m) { return 440 * pow(2, (m - 69) / 12); }
 struct Note { double t, m, d, v; };
@@ -250,68 +329,76 @@ void reverb() {
   }
 }
 
+double nightSwell(double t) {
+  double s = .25;
+  s += .5 * smooth(37.2, 41.4, t) * (t < 41.42 ? 1 : 0);        // it comes closer while he sleeps
+  if (t > 41.42) s = .35 + .3 * smooth(46, 49.6, t);
+  if (t > 52) s = .5 + .5 * smooth(52, 55, t);
+  if (t > 62) s = .7;
+  if (t > 70) s = .3 * (1 - smooth(70, 72, t));
+  return s;
+}
+double dawnSwell(double t) { return .2 + .8 * smooth(88, 99, t); }
+double windLevel(double t) {
+  if (t < 39.6) return .45;
+  if (t < 52) return 0;
+  if (t < 66) return .5 + .5 * smooth(52, 58, t);
+  if (t < 72) return .6 * (1 - smooth(66, 72, t));
+  return .3 * smooth(78, 84, t);
+}
+
 int main(int argc, char **argv) {
   const char *path = argc > 1 ? argv[1] : "sound.wav";
-  // D "Romanian minor": D E F G# A B C
-  const double D4 = 62;
-  auto sc = [&](int deg) { static const int st[] = {0, 2, 3, 6, 7, 9, 10}; int o = deg >= 0 ? deg / 7 : -((-deg + 6) / 7); int r = deg - o * 7; return D4 + o * 12 + st[r]; };
-  // opening doina: free and slow over the drone (0 - 16.5 s)
-  vector<Note> open = {
-    {1.6, sc(4), 1.6, .8}, {3.3, sc(5), .35, .6}, {3.65, sc(4), .35, .6}, {4.0, sc(3), .9, .7}, {5.0, sc(2), 1.8, .75},
-    {7.2, sc(4), .5, .7}, {7.7, sc(6), .6, .7}, {8.3, sc(7), 1.9, .85}, {10.4, sc(6), .3, .6}, {10.7, sc(5), .3, .6},
-    {11.0, sc(4), .5, .65}, {11.6, sc(3), .45, .6}, {12.1, sc(2), .5, .6}, {12.7, sc(1), .5, .6}, {13.3, sc(0), 2.8, .75},
-  };
-  caval(open, .055, -.15f);
-  drone(0.5, 24.0, 38, .45, 3.0);
-  // a few quiet notes as he settles at his post
-  vector<Note> watch = {{18.2, sc(4), 1.2, .45}, {19.6, sc(3), .7, .4}, {20.4, sc(2), 2.2, .45}};
-  caval(watch, .05, -.1f);
-  // night ambience
-  crickets(0, 97, 3.0, 63.8);
-  wind(0, 97, windLevel);
-  lamp(16.5, 47, 1.0);
-  // drowsing breath and the two knocks
-  for (double t = 26.6; t < 31.2; t += 1.9) { breath(t, .9, .7, true); breath(t + .95, 1.1, .8, false); }
-  knock(31.42, 1.0, .1f);
-  breath(31.6, .35, 1.4, true);            // startled inhale
-  for (double t = 35.6; t < 38.2; t += 1.6) { breath(t, .8, .6, true); breath(t + .8, 1.0, .7, false); }
-  knock(38.42, .85, -.05f);
-  breath(38.55, .3, 1.3, true);
-  // before dawn: a rustle in the tree, growing; the thief rises
-  rustle(43.3, 45.0, .4, .4f, 3.0);
-  rustle(45.5, 56.0, .5, .5f, 4.0);
-  growl(47.6, 3.2, 55, 48, .5, .5f);       // a breath like a bellows as it straightens
-  thump(48.0, 40, .5, .15, .4f);
-  creak(51.0, 1.6, 95, .7, .55f);
-  creak(53.4, 2.0, 80, .9, .6f);           // the branch bends under the claws
-  growl(54.0, 1.4, 70, 62, .3, .6f);
+  const double D3 = 50;
+  auto sc = [&](int deg) { static const int st[] = {0, 1, 3, 5, 7, 8, 10}; int o = deg >= 0 ? deg / 7 : -((-deg + 6) / 7); int r = deg - o * 7; return D3 + o * 12 + st[r]; };
+  // title on black: a low drone and a lonely, wrong-sounding caval (Phrygian, low)
+  darkDrone(0.0, 72.0, 26, .9, 4.0, nightSwell);
+  vector<Note> open = {{2.0, sc(4), 2.2, .7}, {4.4, sc(5), 1.2, .6}, {5.7, sc(4), .5, .5}, {6.3, sc(1), 3.2, .7}, {10.0, sc(0), 3.0, .55}};
+  caval(open, .05, -.2f);
+  crickets(5.0, 104, 3.0, 39.6);
+  wind(0, 104, windLevel);
+  lamp(18.5, 49.6, 1.0);
+  // drowsing breath, the first knock
+  for (double t = 28.6; t < 33.2; t += 1.9) { breath(t, .9, .7, true); breath(t + .95, 1.1, .8, false); }
+  knock(33.42, 1.0, .1f);
+  breath(33.6, .35, 1.4, true);
+  // the second sleep: the crickets stop, something whispers nearer, the knock cuts it off
+  for (double t = 37.4; t < 41.2; t += 1.7) { breath(t, .8, .6, true); breath(t + .85, 1.0, .7, false); }
+  whisper(37.6, 41.42, .9, -.5f);
+  knock(41.42, .9, -.05f);
+  breath(41.55, .3, 1.6, true);
+  for (double t = 42.2; t < 51; t += .75) { breath(t, .35, 1.1, true); breath(t + .37, .35, 1.0, false); }
+  heartbeat(42.0, 55.0, 92, 118, .8);
+  // the lamp sputters and dies
+  { Biquad f; f.bp(3000, .7); for (int k = 0; k < S(1.2); k++) { double t = k / double(SR); put(S(48.6) + k, f.run(noise()) * float(.08 * (.5 + .5 * sin(t * 60)) * (1 - t / 1.2)), .3f, .3f); } }
+  thump(LAMP_OUT_T, 120, .08, .02, .3f);
+  // the tree: rustle, then the eyes
+  rustle(52.0, 55.0, .5, .4f, 3.0);
+  creak(53.2, 1.4, 80, .6, .55f);
+  stinger(55.0);
+  rustle(55.2, 62.0, .7, .5f, 4.0);
+  growl(56.0, 3.5, 52, 46, .45, .5f);
+  creak(57.0, 1.8, 140, .7, .55f);     // claws dragged over bark
+  creak(59.3, 1.6, 75, .9, .6f);       // the branch gives
   // the bow
-  drawCreak(56.2, 2.0, 1.0);
-  twang(59.4, 1.0); whoosh(59.42, .58, -.6f, .4f, 1.0); thock(60.0, 1.0, .35f);
-  drawCreak(60.4, .9, .8);
-  twang(61.5, .9);  whoosh(61.52, .53, -.6f, .4f, 1.0); thock(62.05, .9, .4f);
-  creak(62.1, .6, 110, .5, .5f);
-  drawCreak(62.15, .8, .8);
-  twang(63.2, 1.0); whoosh(63.22, .58, -.6f, .5f, 1.0);
-  thump(63.8, 70, .7, .06, .5f);
-  growl(63.83, 2.8, 120, 42, 1.2, .5f);   // the groan
-  rustle(63.85, 65.6, 1.6, .55f, 9.0);    // branches thrash
-  thump(64.8, 95, .45, .05, .3f);          // the apple lands
-  thump(65.1, 140, .12, .03, .25f);        // and bounces
-  // silence, then morning
-  for (int b = 0; b < 26; b++) {
-    double t = 68.6 + b * 1.1 + (b % 3) * .37;
-    bird(t, 2800 + (b % 5) * 400, (b % 2 ? .6f : -.5f) * (b % 3 ? 1 : .5f), 3 + b % 4, 777 + b * 31, b < 3 ? .5 : 1.0);
-  }
-  // ending: the doina returns, fuller, as he sets out (80 - 97 s)
-  drone(80.0, 96.8, 38, .5, 4.0);
-  drone(84.0, 96.8, 45, .3, 4.0);
-  vector<Note> end = {
-    {81.0, sc(0), .5, .6}, {81.5, sc(2), .5, .65}, {82.0, sc(4), 1.6, .8}, {83.8, sc(5), .4, .65}, {84.2, sc(4), .4, .6}, {84.6, sc(3), 1.1, .7},
-    {85.9, sc(4), 2.0, .85}, {88.2, sc(7), .6, .8}, {88.8, sc(8), .5, .8}, {89.3, sc(7), .5, .7}, {89.8, sc(6), .5, .7}, {90.3, sc(5), .6, .7},
-    {91.0, sc(4), 1.0, .75}, {92.1, sc(2), .8, .65}, {93.0, sc(0), 3.4, .8},
-  };
-  caval(end, .06, -.1f);
+  creak(62.2, 2.0, 140, .6, -.2f);
+  twang(65.4, 1.0); whoosh(65.42, .58, -.6f, .4f, 1.0); thock(66.0, 1.0, .35f);
+  creak(66.6, .8, 140, .5, -.2f);
+  twang(67.5, .9); whoosh(67.52, .53, -.6f, .4f, 1.0); thock(68.05, .9, .4f);
+  creak(68.4, .7, 140, .5, -.2f);
+  twang(69.2, 1.0); whoosh(69.22, .58, -.6f, .5f, 1.0);
+  thump(69.8, 70, .9, .06, .5f);
+  scream(69.83);
+  rustle(69.85, 71.8, 1.6, .55f, 9.0);
+  thump(70.8, 95, .45, .05, .3f);
+  thump(71.1, 140, .12, .03, .25f);
+  // grey dawn: crows
+  crow(76.5, .7f, .8); crow(81.8, -.6f, .6); crow(86.3, .4f, .5); crow(93.5, -.8f, .35);
+  // the abyss breathes
+  darkDrone(86.0, 100.6, 26, 1.0, 5.0, dawnSwell);
+  pitBreath(89.0, 100.4, 1.0);
+  growl(98.6, 2.2, 38, 30, 1.0, 0);
+  thump(99.2, 28, 1.2, .6, 0);
   reverb();
   // master: gentle limiter and fades, 16-bit
   float peak = 0; for (int i = 0; i < N; i++) peak = max(peak, max(fabs(Lb[i]), fabs(Rb[i])));
@@ -319,7 +406,7 @@ int main(int argc, char **argv) {
   vector<int16_t> pcm(N * 2);
   for (int i = 0; i < N; i++) {
     double t = i / double(SR);
-    double fade = smooth(0, .3, t) * (1 - smooth(96.0, 96.9, t));
+    double fade = smooth(0, .3, t) * (1 - smooth(103.0, 103.9, t));
     auto lim = [](float x) { return tanh(x * 1.1f) / 1.1f; };
     pcm[2 * i] = int16_t(lim(Lb[i] * g * float(fade)) * 32000);
     pcm[2 * i + 1] = int16_t(lim(Rb[i] * g * float(fade)) * 32000);
