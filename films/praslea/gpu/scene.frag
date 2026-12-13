@@ -225,7 +225,7 @@ float zmeuSdf(vec3 pw, out int m) {
     if (hn < d) { d = hn; m = M_CLAW; }
   }
   for (int s = 0; s < 2; s++) {
-    float e = sdSphere(p - (head + vec3(-0.27, 0.05, s == 1 ? 0.12 : -0.12)), 0.042);
+    float e = sdSphere(p - (head + vec3(-0.28, 0.05, s == 1 ? 0.12 : -0.12)), 0.05);
     if (e < d) { d = e; m = M_ZEYE; }
   }
   return d * S;
@@ -464,11 +464,11 @@ vec3 albedo(int m, vec3 p) {
   }
   if (m == M_BARK) return vec3(0.05, 0.04, 0.035) * (0.7 + 0.6 * vnoise(vec3(p.x * 20.0, p.y * 3.0, p.z * 20.0)));
   if (m == M_LEAF) { float v = vnoise(p * 9.0), w = vnoise(p * 2.3); return mix(vec3(0.03, 0.06, 0.03), vec3(0.08, 0.12, 0.06), v) * (0.75 + 0.5 * w); }
-  if (m == M_SKIN) return vec3(0.55, 0.39, 0.32);
+  if (m == M_SKIN) return vec3(0.40, 0.31, 0.27);
   if (m == M_LIP) return vec3(0.42, 0.24, 0.23);
   if (m == M_LID) return vec3(0.5, 0.35, 0.29);
   if (m == M_LINEN) {
-    vec3 base = vec3(0.72, 0.71, 0.67) * (0.95 + 0.05 * vnoise(p * 120.0));
+    vec3 base = vec3(0.40, 0.395, 0.37) * (0.95 + 0.05 * vnoise(p * 120.0));
     for (int s = 0; s < 2; s++) {
       vec3 sh = S3(H_SH + s), el = S3(H_EL + s), wr = S3(H_WR + s);
       vec3 ab = el - sh; float tt = dot(p - sh, ab) / dot(ab, ab);
@@ -489,10 +489,10 @@ vec3 albedo(int m, vec3 p) {
       vec3 kn = S3(H_KNEE + s), an = S3(H_ANKLE + s); vec3 kd = an - kn; float tt = dot(p - kn, kd) / dot(kd, kd);
       if (tt > 0.25 && tt < 1.05 && length(p - (kn + kd * tt)) < 0.08) {
         float ang = atan(p.z - kn.z, p.x - kn.x);
-        return sin(tt * 38.0 + ang) > 0.55 ? vec3(0.05, 0.035, 0.025) : vec3(0.45, 0.43, 0.39);
+        return sin(tt * 38.0 + ang) > 0.55 ? vec3(0.05, 0.035, 0.025) : vec3(0.30, 0.29, 0.26);
       }
     }
-    return vec3(0.58, 0.56, 0.51);
+    return vec3(0.34, 0.33, 0.30);
   }
   if (m == M_LEATHER) return vec3(0.18, 0.11, 0.07);
   if (m == M_EYE) return vec3(0.66, 0.65, 0.62);
@@ -536,7 +536,7 @@ vec3 shade(vec3 ro, vec3 rd, float t, int m, bool primary) {
   vec3 lampCol = vec3(1.9, 0.95, 0.38);
   float lamp = SW(LAMP);
   if (m == M_FLAME) return lampCol * (2.5 * max(lamp, 0.2));
-  if (m == M_ZEYE) return vec3(6.0, 1.3, 0.2) * F[Z_PARAM].z + vec3(0.01, 0.0, 0.0);
+  if (m == M_ZEYE) return vec3(7.0, 1.1, 0.12) * F[Z_PARAM].z + vec3(0.01, 0.0, 0.0);
   vec3 a = albedo(m, p);
   bool eye = false;
   if (m == M_EYE) {
@@ -552,7 +552,7 @@ vec3 shade(vec3 ro, vec3 rd, float t, int m, bool primary) {
   vec3 v = -rd;
   float occ = ao(p, n);
   // below the lip of the abyss the light simply stops
-  float deep = p.y < -0.05 ? exp(p.y * 1.6) : 1.0;
+  float deep = p.y < -0.05 ? exp(p.y * 3.5) : 1.0;
   vec3 skyAmb = mix(vec3(0.008, 0.013, 0.02), vec3(0.11, 0.12, 0.13), smoothstep(0.0, 1.0, dawn));
   vec3 gndAmb = mix(vec3(0.003, 0.004, 0.004), vec3(0.035, 0.035, 0.03), smoothstep(0.0, 1.0, dawn));
   vec3 col = a * mix(gndAmb, skyAmb, n.y * 0.5 + 0.5) * (m == M_LEAF ? 0.35 + 0.65 * occ : occ);
@@ -569,14 +569,16 @@ vec3 shade(vec3 ro, vec3 rd, float t, int m, bool primary) {
   else if (m == M_STEEL) { metal = true; rough = 0.2; }
   else if (m == M_LEAF) { rough = 0.5; spec = 0.03; }
   float r3 = rough * rough * rough + 0.001;
-  vec3 F0 = metal ? (m == M_GOLD ? vec3(1.0, 0.72, 0.28) : vec3(0.6, 0.6, 0.62)) : vec3(spec);
+  vec3 F0 = metal ? (m == M_GOLD ? vec3(1.0, 0.62, 0.16) : vec3(0.6, 0.6, 0.62)) : vec3(spec);
   bool skin = (m == M_SKIN || m == M_LID || m == M_LIP);
   // three lights: moon, low sun, the lamp
   for (int L = 0; L < 3; L++) {
     vec3 ldir; vec3 lcol; float sh;
-    vec3 po = p + n * 0.025;
-    if (L == 0) { if (SW(MOON) < 0.001) continue; ldir = S3(MOON); lcol = moonCol * SW(MOON); sh = softShadow(po, ldir, 30.0, 14.0); }
-    else if (L == 1) { if (SW(SUN) < 0.001) continue; ldir = S3(SUN); lcol = sunCol * SW(SUN); sh = softShadow(po, ldir, 30.0, 18.0); }
+    bool fuzzy = m == M_LEAF || m == M_ZMEU;
+    vec3 po = p + n * (fuzzy ? 0.09 : 0.025);
+    float kLeaf = fuzzy ? 0.5 : 1.0;
+    if (L == 0) { if (SW(MOON) < 0.001) continue; ldir = S3(MOON); lcol = moonCol * SW(MOON); sh = softShadow(po, ldir, 30.0, 14.0 * kLeaf); }
+    else if (L == 1) { if (SW(SUN) < 0.001) continue; ldir = S3(SUN); lcol = sunCol * SW(SUN); sh = softShadow(po, ldir, 30.0, 18.0 * kLeaf); }
     else {
       if (lamp < 0.01) continue;
       vec3 lp = S3(LAMP) - p; float dl = length(lp); ldir = lp / dl;
@@ -584,6 +586,7 @@ vec3 shade(vec3 ro, vec3 rd, float t, int m, bool primary) {
       sh = softShadow(po, ldir, dl - 0.05, 10.0);
       lcol = lampCol * (lamp * smoothstep(9.0, 5.0, dl) / (dl * dl + 0.03) * 0.3);
     }
+    if (fuzzy) sh = 0.2 + 0.8 * sh;
     float ndl = dot(n, ldir);
     float diff = skin ? clamp((ndl + 0.35) / 1.35, 0.0, 1.0) : (m == M_LEAF ? clamp(ndl, 0.0, 1.0) + 0.35 * clamp(-ndl, 0.0, 1.0) : clamp(ndl, 0.0, 1.0));
     vec3 hv = normalize(ldir + v);
@@ -592,12 +595,12 @@ vec3 shade(vec3 ro, vec3 rd, float t, int m, bool primary) {
   }
   if (m == M_ZMEU || m == M_CLAW) {
     float rim = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
-    col += mix(vec3(0.03, 0.05, 0.06), vec3(0.25, 0.25, 0.22), smoothstep(0.0, 1.0, dawn)) * (rim * 0.45);
+    col += mix(vec3(0.02, 0.035, 0.045), vec3(0.12, 0.12, 0.11), smoothstep(0.0, 1.0, dawn)) * (rim * 0.3);
     // ember light from its own eyes on the brow and jaw
     float S = F[Z_PARAM].x;
     vec3 eyeW = S3(Z_BASE) + rotY(S3(Z_HEAD) * S, SW(Z_BASE)) + rotY(vec3(-0.35, 0.05, 0.0) * S, SW(Z_BASE));
     float de = length(p - eyeW);
-    col += vec3(1.2, 0.3, 0.05) * (F[Z_PARAM].z * 0.06 / (de * de + 0.05));
+    col += vec3(1.2, 0.3, 0.05) * (F[Z_PARAM].z * 0.004 / (de * de + 0.01));
   }
   if (metal || eye || m == M_BLOOD || m == M_CLAW) {
     vec3 r = reflect(rd, n);
@@ -633,6 +636,8 @@ vec3 airAndGlow(vec3 c, vec3 ro, vec3 rd, float t, bool sky) {
   float hAvg = max(0.0, (ro.y + (ro + rd * min(t, 60.0)).y) * 0.5);
   float mist = mistAmt * 0.1 * exp(-hAvg / 1.3);
   float f = sky ? 0.0 : 1.0 - exp(-min(t, 140.0) * (dens + mist));
+  float hy = (ro + rd * min(t, 140.0)).y;
+  if (!sky && hy < -0.05) f *= exp(hy * 2.5);   // the pit swallows even the fog
   c = mix(c, fogCol(rd), f);
   float lamp = SW(LAMP);
   if (lamp > 0.01) {
@@ -647,7 +652,7 @@ vec3 airAndGlow(vec3 c, vec3 ro, vec3 rd, float t, bool sky) {
     vec3 eyeW = S3(Z_BASE) + rotY(S3(Z_HEAD) * S, SW(Z_BASE)) + rotY(vec3(-0.35, 0.05, 0.0) * S, SW(Z_BASE));
     float s = clamp(dot(eyeW - ro, rd), 0.0, t);
     float dd = length(ro + rd * s - eyeW);
-    c += vec3(1.5, 0.35, 0.05) * (F[Z_PARAM].z * 0.0016 / (dd * dd + 0.004));
+    c += vec3(1.5, 0.35, 0.05) * (F[Z_PARAM].z * (0.0005 / (dd * dd + 0.0004) + 0.0012 / (dd * dd + 0.05)));
   }
   return c;
 }

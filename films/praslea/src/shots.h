@@ -94,17 +94,17 @@ inline void setupFrame(World &W, Light &L, Cam &C, Captions &cap, float t) {
   int s = shotAt(t);
   float u = t - SHOTS[s].a;
   // --- a cold night, a colder dawn
-  L.dawn = track({{0, 0}, {72, 0}, {79, .45f}, {88, .7f}, {104, .85f}}, t);
-  L.mist = track({{0, .25f}, {46, .35f}, {74, .5f}, {88, .9f}, {104, 1.f}}, t);
+  L.dawn = track({{0, 0}, {72, 0}, {79, .35f}, {88, .55f}, {104, .6f}}, t);
+  L.mist = track({{0, .25f}, {46, .35f}, {74, .5f}, {88, .7f}, {104, .8f}}, t);
   L.moon = 1 - .8f * smooth(.3f, .9f, L.dawn);
-  L.sun = .55f * smooth(.6f, 1.f, L.dawn);
+  L.sun = .3f * smooth(.4f, .7f, L.dawn);
   L.sunDir = norm(V3(.95f, mixf(-.02f, .08f, smooth(.5f, 1.f, L.dawn)), -.12f));
   // the lamp burns until the darkest hour, sputters and dies
   L.lamp = t < LAMP_OUT - 1.f ? 1.f : (t < LAMP_OUT ? .5f + .5f * std::sin(t * 47.f) * std::sin(t * 13.f) : 0.f);
   if (t < LAMP_OUT) L.lamp *= .85f + .1f * std::sin(t * 13.1f) + .05f * std::sin(t * 31.7f + 1.3f);
   W.lampLevel = t < LAMP_OUT ? (t < LAMP_OUT - 1.f ? 1.f : .4f + .6f * std::fabs(std::sin(t * 23.f))) : 0.f;
   L.glow = track({{0, 1}, {66, 1}, {74, .6f}, {88, .35f}}, t);
-  L.exposure = mixf(2.0f, 1.25f, ease(L.dawn));
+  L.exposure = mixf(1.8f, .8f, ease(L.dawn));
   L.dread = track({{0, .5f}, {36, .55f}, {40, .8f}, {46, .9f}, {70, 1.f}, {74, .8f}, {88, .85f}, {100, 1.f}}, t);
   L.flash = (t > EYES_OPEN && t < EYES_OPEN + .09f) ? 1.f : 0.f;
   W.wind = track({{0, .3f}, {39.6f, .3f}, {40, 0.f}, {49, 0.f}, {52, .6f}, {60, .9f}, {66, .4f}, {70, .1f}, {74, 0}, {80, .25f}}, t);
@@ -196,7 +196,7 @@ inline void setupFrame(World &W, Light &L, Cam &C, Captions &cap, float t) {
   if (t > 50 && t < 74.5f) {
     W.zm.on = true;
     W.zm.rise = track({{50, .3f}, {53.f, .6f}, {55.5f, 1}, {69.8f, 1}, {71.5f, .2f}, {74, 0}}, t);
-    W.zm.base = V3(4.7f, -.3f, 3.0f) + V3(1.2f, 0, .9f) * track({{69.8f, 0}, {73, 1}}, t);
+    W.zm.base = V3(5.2f, -1.2f, 3.0f) + V3(1.2f, 0, .9f) * track({{69.8f, 0}, {73, 1}}, t);
     W.zm.yaw = -.58f;
     W.zm.eyes = track({{EYES_OPEN - .05f, 0}, {EYES_OPEN, 1.4f}, {EYES_OPEN + .6f, 1}, {69.8f, 1}, {70.2f, 2.f}, {71.6f, 0}}, t);
     W.zm.recoil = track({{69.8f, 0}, {70.1f, 1}, {72, .6f}}, t);
@@ -314,7 +314,14 @@ inline void setupFrame(World &W, Light &L, Cam &C, Captions &cap, float t) {
       C.pos = base + V3(.45f, 1.3f, .3f) + V3(.45f, .05f, 0) * k;
       C.target = mix(V3(1.4f, 3.9f, 1.3f), V3(2.2f, 4.1f, 1.6f), k);
       C.fov = mixf(34, 27, k);
-      if (t > EYES_OPEN) C.fov = mixf(C.fov, C.fov - 6, ease((t - EYES_OPEN) / 2.5f));
+      // the camera drifts onto a patch of darkness before anything is there; the eyes open in it
+      if (W.zm.on) {
+        V3 eyes = W.zm.toW(W.zm.head + V3(-.27f, .05f, 0));
+        float s1 = smooth(52.5f, 54.8f, t);
+        C.target = mix(C.target, eyes, s1);
+        C.fov = mixf(C.fov, 17, s1);
+        if (t > EYES_OPEN) C.fov = mixf(17, 9, ease((t - EYES_OPEN) / 4.f));
+      }
       hand = .6f;
     } break;
     case 6: { // the draw
@@ -323,9 +330,9 @@ inline void setupFrame(World &W, Light &L, Cam &C, Captions &cap, float t) {
       C.fov = 38 - 3 * ease(u / 4); hand = .8f;
     } break;
     case 7: { // three arrows into the dark
-      C.pos = V3(.1f, 2.5f, 5.6f) + V3(.15f, 0, 0) * (u / 8);
-      C.target = T + V3(.1f, -.15f, 0);
-      C.fov = 36; hand = .7f;
+      C.pos = W.heroBase + V3(1.5f, 1.85f, 2.3f) + V3(.2f, 0, 0) * (u / 8);
+      C.target = T + V3(.1f, .1f, 0);
+      C.fov = 30; hand = .7f;
       if (t > 69.8f) C.pos += V3(std::sin(t * 41) * .02f, std::sin(t * 37) * .016f, 0) * std::exp(-(t - 69.8f) * 2.f);
     } break;
     case 8: { // silence; the fallen apple in the grass
@@ -351,8 +358,8 @@ inline void setupFrame(World &W, Light &L, Cam &C, Captions &cap, float t) {
         C.fov = 44;
       } else {  // over his shoulder, down into the dark
         float k2 = ease((u - 7) / 9);
-        C.pos = hp + V3(-.55f, 1.75f, .5f) + V3(.12f, -.05f, -.08f) * k2;
-        C.target = W.pit + V3(-.3f, -1.6f - .6f * k2, 0);
+        C.pos = hp + V3(-.6f, 2.6f, 1.7f) + V3(.3f, -.15f, -.2f) * k2;
+        C.target = W.pit + V3(-.2f, -1.4f - .8f * k2, -.2f);
         C.fov = 46 - 8 * k2;
       }
       (void)k; hand = .5f;
